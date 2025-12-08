@@ -1,200 +1,232 @@
 import sys
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
-                             QHBoxLayout, QLabel, QPushButton, QFrame, QMessageBox)
+                             QHBoxLayout, QLabel, QPushButton, QFrame, QMessageBox,
+                             QStackedWidget)
 from PyQt6.QtCore import Qt
 
 # Import modular components
 from theme import THEME, STYLES
 from reactor_brain import ReactorBrain
 from reactor_3d import Reactor3D
-from chamber_view import ChamberView
+from chamber_1 import Chamber1
+from chamber_2 import Chamber2
+from chamber_3 import Chamber3
+from chamber_4 import Chamber4
 
-# 3D Window Wrapper
-class Reactor3DWindow(QMainWindow):
+# 3D View Wrapper
+class Reactor3DView(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("3D Digital Twin - ISER")
-        self.resize(1000, 800)
-        self.setStyleSheet(STYLES)
+        # No margins for immersive 3D
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
         self.viewer = Reactor3D()
-        self.setCentralWidget(self.viewer)
+        layout.addWidget(self.viewer)
 
-# Main Dashboard / Launcher
+# Main Dashboard Application
 class ISERApp(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("ISER Reactor Commander")
-        self.resize(400, 500)
+        self.resize(1280, 800)
         self.setStyleSheet(STYLES)
         
-        # Central Widget
+        # Central Widget is the container
         central = QWidget()
         self.setCentralWidget(central)
-        layout = QVBoxLayout(central)
-        layout.setContentsMargins(20, 20, 20, 20)
+        
+        # Main Layout: Sidebar (Left) + Content Stack (Right)
+        main_layout = QHBoxLayout(central)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
+        
+        # --- Sidebar ---
+        self.sidebar = QFrame()
+        self.sidebar.setObjectName("Sidebar")
+        self.sidebar.setFixedWidth(280)
+        sidebar_layout = QVBoxLayout(self.sidebar)
+        sidebar_layout.setContentsMargins(20, 30, 20, 30)
+        sidebar_layout.setSpacing(10)
         
         # Title
         title = QLabel("ISER\nMONITOR")
+        title.setObjectName("AppTitle")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        title.setStyleSheet(f"font-size: 32px; font-weight: bold; color: {THEME['accent']}; margin-bottom: 20px;")
-        layout.addWidget(title)
+        sidebar_layout.addWidget(title)
         
-        # Window References
-        self.windows = {}
+        # Nav Buttons (Keep references to update checked state)
+        self.nav_btns = []
+        self.add_sidebar_btn(sidebar_layout, "3D Digital Twin", 0)
+        self.add_sidebar_btn(sidebar_layout, "Chamber 1: Digester", 1)
+        self.add_sidebar_btn(sidebar_layout, "Chamber 2: H2 Gen", 2)
+        self.add_sidebar_btn(sidebar_layout, "Chamber 3: Plasma", 3)
+        self.add_sidebar_btn(sidebar_layout, "Chamber 4: Recovery", 4)
         
-        # Navigation / Window Buttons
-        nav_layout = QVBoxLayout()
-        self.add_nav_btn(nav_layout, "Open 3D Digital Twin", "3d")
-        self.add_nav_btn(nav_layout, "Open Chamber 1: Digester", "c1")
-        self.add_nav_btn(nav_layout, "Open Chamber 2: H2 Gen", "c2")
-        self.add_nav_btn(nav_layout, "Open Chamber 3: Plasma", "c3")
-        self.add_nav_btn(nav_layout, "Open Chamber 4: Recovery", "c4")
+        sidebar_layout.addStretch()
         
-        layout.addLayout(nav_layout)
-        layout.addStretch()
-        
-        # Global Status
+        # Status Box
         status_box = QFrame()
-        status_box.setStyleSheet(f"background-color: {THEME['bg_panel']}; border: 1px solid {THEME['border']}; border-radius: 8px; padding: 10px;")
+        status_box.setObjectName("StatusBox")
         sb_layout = QVBoxLayout(status_box)
         self.lbl_global_status = QLabel("SYSTEM IDLE")
+        self.lbl_global_status.setObjectName("StatusLabel")
         self.lbl_global_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.lbl_global_status.setStyleSheet("color: white; font-weight: bold; font-family: Consolas; font-size: 16px;")
-        sb_layout.addWidget(QLabel("Current State:", alignment=Qt.AlignmentFlag.AlignCenter))
+        
+        lbl_state = QLabel("Current State:", alignment=Qt.AlignmentFlag.AlignCenter)
+        lbl_state.setStyleSheet(f"color: {THEME['text_dim']}; font-size: 12px; margin-bottom: 5px;")
+        
+        sb_layout.addWidget(lbl_state)
         sb_layout.addWidget(self.lbl_global_status)
-        layout.addWidget(status_box)
+        sidebar_layout.addWidget(status_box)
         
         # Footer Controls
-        self.setup_footer(layout)
+        self.setup_footer_controls(sidebar_layout)
+        
+        main_layout.addWidget(self.sidebar)
+        
+        # --- Content Stack ---
+        self.stack = QStackedWidget()
+        main_layout.addWidget(self.stack)
+        
+        # Initialize Views
+        self.views = {}
+        self.init_views()
+        
+        # Default View
+        self.stack.setCurrentIndex(0)
         
         # Brain
         self.brain = ReactorBrain()
-        self.brain.update_signal.connect(self.update_all_windows)
+        self.brain.update_signal.connect(self.update_all_views)
         self.brain.start()
-        
-        # Initialize Windows (Hidden by default)
-        self.init_windows()
 
-    def add_nav_btn(self, layout, text, key):
+    def add_sidebar_btn(self, layout, text, index):
         btn = QPushButton(text)
-        btn.setStyleSheet(f"""
-            QPushButton {{
-                text-align: left; padding: 15px; border: 1px solid {THEME['border']}; 
-                background-color: {THEME['bg_panel']}; color: white; border-radius: 6px;
-                font-weight: bold; margin-bottom: 5px;
-            }}
-            QPushButton:hover {{ background-color: #252525; border-color: {THEME['accent']}; }}
-        """)
-        btn.clicked.connect(lambda: self.open_window(key))
+        btn.setProperty("class", "NavBtn")
+        btn.setCheckable(True)
+        btn.setAutoExclusive(True)
+        if index == 0: btn.setChecked(True)
+        
+        btn.clicked.connect(lambda: self.switch_view(index))
         layout.addWidget(btn)
+        self.nav_btns.append(btn)
 
-    def setup_footer(self, parent_layout):
-        footer_layout = QHBoxLayout()
+    def setup_footer_controls(self, layout):
+        controls_layout = QHBoxLayout()
         
         btn_start = QPushButton("START")
         btn_start.setObjectName("BtnStart")
         btn_start.setProperty("class", "ControlBtn")
+        btn_start.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_start.clicked.connect(lambda: self.brain.set_mode("START"))
         
         btn_pause = QPushButton("PAUSE")
         btn_pause.setObjectName("BtnPause")
         btn_pause.setProperty("class", "ControlBtn")
+        btn_pause.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_pause.clicked.connect(lambda: self.brain.set_mode("PAUSE"))
         
         btn_stop = QPushButton("STOP")
         btn_stop.setObjectName("BtnStop")
         btn_stop.setProperty("class", "ControlBtn")
+        btn_stop.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_stop.clicked.connect(lambda: self.brain.set_mode("STOP"))
         
-        footer_layout.addWidget(btn_start)
-        footer_layout.addWidget(btn_pause)
-        footer_layout.addWidget(btn_stop)
+        controls_layout.addWidget(btn_start)
+        controls_layout.addWidget(btn_pause)
+        controls_layout.addWidget(btn_stop)
         
-        parent_layout.addLayout(footer_layout)
+        layout.addLayout(controls_layout)
 
-    def init_windows(self):
-        # 3D
-        self.windows["3d"] = Reactor3DWindow()
-        
-        # Chamber 1
-        self.windows["c1"] = ChamberView(
-            "Chamber 1: Acid Digester", 
-            ["Temperature", "Pressure", "Acidity (pH)"],
-            "Chamber 1 Temperature Trend", THEME['danger']
-        )
-        
-        # Chamber 2
-        self.windows["c2"] = ChamberView(
-            "Chamber 2: Electrolysis Unit",
-            ["Stack Voltage", "Current Amps", "H2 Flow Rate"],
-            "H2 Production Rate", THEME['warning']
-        )
-        
-        # Chamber 3
-        self.windows["c3"] = ChamberView(
-            "Chamber 3: PECVD Reactor",
-            ["Plasma Stability", "RF Power", "Reflected Power"],
-            "Plasma Stability Index (Model C)", THEME['accent']
-        )
-        
-        # Chamber 4
-        self.windows["c4"] = ChamberView(
-            "Chamber 4: Cryogenic Condenser",
-            ["Coolant Temp", "Recovery Rate", "Pump Load"],
-            "Cooling Temperature", THEME['success']
-        )
+    def switch_view(self, index):
+        self.stack.setCurrentIndex(index)
+        # Ensure sidebar button matches
+        if 0 <= index < len(self.nav_btns):
+            self.nav_btns[index].setChecked(True)
 
-    def open_window(self, key):
-        if key in self.windows:
-            win = self.windows[key]
-            win.show()
-            win.raise_()
-            win.activateWindow()
+    def init_views(self):
+        # 0: 3D
+        self.views["3d"] = Reactor3DView()
+        self.stack.addWidget(self.views["3d"])
+        
+        # 1: Chamber 1
+        self.views["c1"] = Chamber1(next_callback=lambda: self.switch_view(2))
+        self.stack.addWidget(self.views["c1"])
+        
+        # 2: Chamber 2
+        self.views["c2"] = Chamber2(next_callback=lambda: self.switch_view(3))
+        self.stack.addWidget(self.views["c2"])
+        
+        # 3: Chamber 3
+        self.views["c3"] = Chamber3(next_callback=lambda: self.switch_view(4))
+        self.stack.addWidget(self.views["c3"])
+        
+        # 4: Chamber 4
+        self.views["c4"] = Chamber4()
+        self.stack.addWidget(self.views["c4"])
 
-    def update_all_windows(self, data):
-        # Update Main Dashboard
+    def update_all_views(self, data):
+        # Global Status
         self.lbl_global_status.setText(data['global_status'])
         
-        # Update 3D
-        if self.windows["3d"].isVisible():
-            self.windows["3d"].viewer.update_state(data)
+        # Update 3D (Index 0)
+        self.views["3d"].viewer.update_state(data)
             
-        # Update C1
-        if self.windows["c1"].isVisible():
-            c1 = self.windows["c1"]
+        # Update C1 (Index 1)
+        if self.views["c1"].isVisible():
+            c1 = self.views["c1"]
             c1.update_table_row(0, data['c1_temp'], "°C")
             c1.update_table_row(1, data['c1_press'], "Atm")
             c1.update_table_row(2, data['c1_ph'], "pH")
-            c1.update_graph(data['c1_temp'])
+            c1.update_graph(0, data['c1_temp'])
+            c1.update_graph(1, data['c1_press'])
+            c1.update_graph(2, data['c1_ph'])
             
-        # Update C2
-        if self.windows["c2"].isVisible():
-            c2 = self.windows["c2"]
+        # Update C2 (Index 2)
+        if self.views["c2"].isVisible():
+            c2 = self.views["c2"]
             c2.update_table_row(0, data['c2_volt'], "V")
             c2.update_table_row(1, data['c2_current'], "A")
-            c2.update_table_row(2, data['c2_h2_flow'], "L/min")
-            c2.update_graph(data['c2_h2_flow'])
+            c2.update_table_row(2, data['c2_ph'], "pH")
+            c2.update_table_row(3, data['c2_temp'], "°C")
             
-        # Update C3
-        if self.windows["c3"].isVisible():
-            c3 = self.windows["c3"]
-            c3.update_table_row(0, data['c3_plasma'], "%")
-            c3.update_table_row(1, data['c3_rf_power'], "W")
-            c3.update_table_row(2, data['c3_reflected'], "W")
-            c3.update_graph(data['c3_plasma'])
+            c2.update_graph(0, data['c2_volt'])
+            c2.update_graph(1, data['c2_current'])
+            c2.update_graph(2, data['c2_ph'])
+            c2.update_graph(3, data['c2_temp'])
             
-        # Update C4
-        if self.windows["c4"].isVisible():
-            c4 = self.windows["c4"]
+        # Update C3 (Index 3)
+        if self.views["c3"].isVisible():
+            c3 = self.views["c3"]
+            
+            # Table Updates
+            c3.update_table_row(0, data['c3_input_power'], "W")
+            c3.update_table_row(1, data['c3_voltage'], "V")
+            c3.update_table_row(2, data['c3_current'], "A")
+            c3.update_table_row(3, data['c3_pressure'], "Torr")
+            c3.update_table_row(4, data['c3_vacuum'], "Torr")
+            c3.update_table_row(5, data['c3_flow'], "sccm")
+            c3.update_table_row(6, data['c3_ion_energy'], "eV")
+            
+            # Graph Updates
+            c3.update_graph(0, data['c3_input_power'])
+            c3.update_graph(1, data['c3_voltage'])
+            c3.update_graph(2, data['c3_current'])
+            c3.update_graph(3, data['c3_pressure'])
+            c3.update_graph(4, data['c3_vacuum'])
+            c3.update_graph(5, data['c3_flow'])
+            c3.update_graph(6, data['c3_ion_energy'])
+            
+        # Update C4 (Index 4)
+        if self.views["c4"].isVisible():
+            c4 = self.views["c4"]
             c4.update_table_row(0, data['c4_temp'], "°C")
             c4.update_table_row(1, data['c4_recovery'], "%")
             c4.update_table_row(2, data['c4_pump_load'], "%")
-            c4.update_graph(data['c4_temp'])
+            c4.update_graph(0, data['c4_temp'])
 
     def closeEvent(self, event):
-        # Close all child windows when main window closes
-        for win in self.windows.values():
-            win.close()
+        self.brain.terminate() # Ensure thread stops
         event.accept()
 
 if __name__ == "__main__":

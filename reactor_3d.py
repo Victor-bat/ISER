@@ -40,14 +40,14 @@ class Reactor3D(gl.GLViewWidget):
         if obj_mesh is not None:
             self.custom_obj = obj_mesh
             self.addItem(self.custom_obj)
-            print("✅ Reactor model loaded (Scale: 50x, Enhanced Lighting)")
+            print("Reactor model loaded (Scale: 50x, Enhanced Lighting)")
         
-        print("🎮 TRUE FREE CAMERA CONTROLS:")
-        print("   • Left Click + Drag: Rotate (full 360° - top, bottom, anywhere)")
-        print("   • Middle/Right Click + Drag: Pan freely in all directions")
-        print("   • Mouse Wheel: Zoom TOWARDS CURSOR (not fixed point)")
-        print("   • Shift + Wheel: Fast zoom")
-        print("   • You can move below, above, inside - complete freedom!")
+        print("TRUE FREE CAMERA CONTROLS:")
+        print("   - Left Click + Drag: Rotate (full 360 deg - top, bottom, anywhere)")
+        print("   - Middle/Right Click + Drag: Pan freely in all directions")
+        print("   - Mouse Wheel: Zoom TOWARDS CURSOR (not fixed point)")
+        print("   - Shift + Wheel: Fast zoom")
+        print("   - You can move below, above, inside - complete freedom!")
 
     def get_camera_vectors(self):
         """Calculate camera forward, right, and up vectors"""
@@ -184,9 +184,9 @@ class Reactor3D(gl.GLViewWidget):
     def load_obj_to_meshitem(self, obj_path):
         """Load OBJ with scale 50 and bright lighting"""
         try:
-            print(f"🔄 Loading OBJ file: {obj_path}")
+            print(f"Loading OBJ file: {obj_path}")
             mesh = trimesh.load(obj_path, force='mesh')
-            print(f"✅ Loaded {len(mesh.vertices)} vertices and {len(mesh.faces)} faces")
+            print(f"Loaded {len(mesh.vertices)} vertices and {len(mesh.faces)} faces")
             
             vertices = np.array(mesh.vertices, dtype=np.float32)
             faces = np.array(mesh.faces, dtype=np.uint32)
@@ -214,7 +214,7 @@ class Reactor3D(gl.GLViewWidget):
             return meshitem
             
         except Exception as e:
-            print(f"❌ Error loading OBJ: {e}")
+            print(f"Error loading OBJ: {e}")
             return None
 
     def update_state(self, data):

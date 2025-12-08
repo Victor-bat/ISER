@@ -1,49 +1,68 @@
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QTableWidget, QTableWidgetItem, QHeaderView, QMainWindow
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QTableWidget, QTableWidgetItem, QHeaderView, QPushButton
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont, QColor, QBrush
 import pyqtgraph as pg
 import numpy as np
 from theme import THEME, STYLES
 
-class ChamberView(QMainWindow):
-    def __init__(self, title, table_labels, graph_title, graph_color):
+class ChamberView(QWidget):
+    def __init__(self, title, table_labels, graphs_config, next_callback=None, next_label=None):
         super().__init__()
-        self.setWindowTitle(title)
-        self.resize(800, 600)
-        self.setStyleSheet(STYLES)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(30, 30, 30, 30)
+        layout.setSpacing(20)
         
-        central = QWidget()
-        self.setCentralWidget(central)
-        layout = QVBoxLayout(central)
-        layout.setContentsMargins(20, 20, 20, 20)
-        
+        # Header Row (Title + Next Button)
+        header_row = QHBoxLayout()
         header = QLabel(title)
-        header.setStyleSheet("font-size: 24px; font-weight: bold; color: white; margin-bottom: 10px;")
-        layout.addWidget(header)
+        header.setStyleSheet("font-size: 26px; font-weight: bold; color: white;")
+        header_row.addWidget(header)
+        header_row.addStretch()
+        
+        if next_callback and next_label:
+            btn_next = QPushButton(f"Next: {next_label} →")
+            btn_next.setProperty("class", "NextStepBtn")
+            btn_next.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_next.clicked.connect(next_callback)
+            header_row.addWidget(btn_next)
+            
+        layout.addLayout(header_row)
         
         split = QHBoxLayout()
         
-        # Table
+        # Table (Left Side)
         self.table = self.create_data_table(table_labels)
         table_container = QFrame()
-        table_container.setStyleSheet(f"background-color: {THEME['bg_panel']}; border: 1px solid {THEME['border']}; border-radius: 6px;")
+        table_container.setProperty("class", "GraphCard") # Reuse styling
         t_layout = QVBoxLayout(table_container)
-        t_layout.addWidget(QLabel("LIVE METRICS"))
+        t_layout.setContentsMargins(15, 15, 15, 15)
+        lbl_metrics = QLabel("LIVE METRICS")
+        lbl_metrics.setStyleSheet(f"color: {THEME['text_dim']}; font-weight: bold; font-size: 12px; letter-spacing: 1px;")
+        t_layout.addWidget(lbl_metrics)
         t_layout.addWidget(self.table)
         split.addWidget(table_container, 1)
         
-        # Graph
-        self.graph = self.create_graph(graph_title, graph_color)
-        graph_container = QFrame()
-        graph_container.setStyleSheet(f"background-color: {THEME['bg_panel']}; border: 1px solid {THEME['border']}; border-radius: 6px;")
-        g_layout = QVBoxLayout(graph_container)
-        g_layout.addWidget(self.graph)
-        split.addWidget(graph_container, 2)
+        # Graphs Container (Right Side)
+        graphs_frame = QFrame()
+        graphs_frame.setProperty("class", "GraphCard")
+        g_layout = QVBoxLayout(graphs_frame)
+        g_layout.setContentsMargins(15, 15, 15, 15)
         
-        layout.addLayout(split)
-
+        self.graphs = []
         self.buffer_size = 100
-        self.data_buffer = np.zeros(self.buffer_size)
+        
+        # Create graphs dynamically
+        if isinstance(graphs_config, dict):
+             graphs_config = [graphs_config]
+
+        for config in graphs_config:
+            plot_widget, curve_ref = self.create_graph(config.get("title", "Graph"), config.get("color", "#FFF"))
+            data_buffer = np.zeros(self.buffer_size)
+            self.graphs.append({"widget": plot_widget, "curve": curve_ref, "buffer": data_buffer})
+            g_layout.addWidget(plot_widget)
+            
+        split.addWidget(graphs_frame, 2)
+        layout.addLayout(split)
 
     def create_data_table(self, row_labels):
         table = QTableWidget()
@@ -76,16 +95,17 @@ class ChamberView(QMainWindow):
         plot.getAxis('left').setPen(color="#666")
         plot.getAxis('bottom').setPen(color="#666")
         curve = plot.plot(pen=pg.mkPen(color, width=2))
-        plot.curve_ref = curve
-        return plot
+        return plot, curve
 
     def update_table_row(self, row, val, unit):
         self.table.item(row, 1).setText(f"{val:.2f}")
         self.table.item(row, 1).setForeground(QBrush(QColor(THEME['success'])))
         self.table.item(row, 2).setText(unit)
 
-    def update_graph(self, val):
-        self.data_buffer = np.roll(self.data_buffer, -1)
-        self.data_buffer[-1] = val
-        self.graph.curve_ref.setData(self.data_buffer)
+    def update_graph(self, graph_index, val):
+        if 0 <= graph_index < len(self.graphs):
+            g = self.graphs[graph_index]
+            g["buffer"] = np.roll(g["buffer"], -1)
+            g["buffer"][-1] = val
+            g["curve"].setData(g["buffer"])
 
