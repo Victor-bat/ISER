@@ -189,12 +189,16 @@ class ModelAHandler(http.server.BaseHTTPRequestHandler):
 class ReusableTCPServer(socketserver.TCPServer):
     allow_reuse_address = True
 
-print(f"Model A Backend Server running on port {PORT}...")
-print("API Endpoint ready: http://localhost:5000/api/optimize_c1")
+def run_server():
+    print(f"Model A Backend Server running on port {PORT}...")
+    # print("API Endpoint ready: http://localhost:5000/api/optimize_c1") # Optional log
+    
+    with ReusableTCPServer(("", PORT), ModelAHandler) as httpd:
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            print("\nStopping Model A Server...")
+            httpd.server_close()
 
-with ReusableTCPServer(("", PORT), ModelAHandler) as httpd:
-    try:
-        httpd.serve_forever()
-    except KeyboardInterrupt:
-        print("\nStopping Model A Server...")
-        httpd.server_close()
+if __name__ == "__main__":
+    run_server()

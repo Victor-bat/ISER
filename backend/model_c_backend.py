@@ -99,9 +99,13 @@ class ModelCHandler(http.server.BaseHTTPRequestHandler):
 class ReusableTCPServer(socketserver.TCPServer):
     allow_reuse_address = True
 
-print(f"Model C Backend (Plasma Physics) running on port {PORT}...")
-with ReusableTCPServer(("", PORT), ModelCHandler) as httpd:
-    try:
-        httpd.serve_forever()
-    except KeyboardInterrupt:
-        pass
+def run_server():
+    print(f"Model C Backend (Plasma Physics) running on port {PORT}...")
+    with ReusableTCPServer(("", PORT), ModelCHandler) as httpd:
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+if __name__ == "__main__":
+    run_server()

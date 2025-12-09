@@ -132,7 +132,7 @@ class DatabaseHandler(http.server.BaseHTTPRequestHandler):
 class ReusableTCPServer(socketserver.TCPServer):
     allow_reuse_address = True
 
-if __name__ == "__main__":
+def run_server():
     init_db()
     print(f"Structured SQL Database Service running on port {PORT}...")
     with ReusableTCPServer(("", PORT), DatabaseHandler) as httpd:
@@ -140,3 +140,6 @@ if __name__ == "__main__":
             httpd.serve_forever()
         except KeyboardInterrupt:
             pass
+
+if __name__ == "__main__":
+    run_server()
