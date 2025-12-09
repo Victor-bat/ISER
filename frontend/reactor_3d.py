@@ -1,5 +1,7 @@
 import sys
 import math
+import time
+import os
 import numpy as np
 import trimesh
 import pyqtgraph as pg
@@ -34,7 +36,7 @@ class Reactor3D(gl.GLViewWidget):
         self.addItem(g)
         
         # Load OBJ Model
-        obj_path = "reactor 2.obj"
+        obj_path = os.path.join(os.path.dirname(__file__), "reactor 2.obj")
         self.custom_obj = None
         obj_mesh = self.load_obj_to_meshitem(obj_path)
         if obj_mesh is not None:
@@ -182,39 +184,65 @@ class Reactor3D(gl.GLViewWidget):
             self.update()
 
     def load_obj_to_meshitem(self, obj_path):
-        """Load OBJ with scale 50 and bright lighting"""
+        """Load OBJ with auto-scaling and robust Scene handling"""
         try:
             print(f"Loading OBJ file: {obj_path}")
-            mesh = trimesh.load(obj_path, force='mesh')
+            # Load mesh (force not used, we handle type check manually for safety)
+            mesh = trimesh.load(obj_path)
+            
+            # Handle Scene objects (common in split OBJs) by concatenating
+            if isinstance(mesh, trimesh.Scene):
+                print("Object loaded as Scene - concatenating geometries...")
+                if len(mesh.geometry) == 0:
+                    print("Error: Scene is empty")
+                    return None
+                
+                # Dump scene to single mesh
+                mesh = mesh.dump(concatenate=True)
+                
             print(f"Loaded {len(mesh.vertices)} vertices and {len(mesh.faces)} faces")
             
+            # --- AUTO-NORMALIZATION ---
+            # 1. Center the mesh
+            # Using bounding box center often feels more "centered" for rotation than center of mass
+            mesh.vertices -= mesh.bounds.mean(axis=0)
+            
+            # 2. Scale to reasonable size (e.g. 150 units max dimension)
+            # This ensures it's visible regardless of original units (mm, cm, m, inches)
+            max_extent = np.max(mesh.extents)
+            if max_extent > 0:
+                scale_factor = 150.0 / max_extent
+                mesh.apply_scale(scale_factor)
+                print(f"Auto-scaled model by {scale_factor:.4f}x to fit viewport")
+            
+            # Convert to numpy for GL
             vertices = np.array(mesh.vertices, dtype=np.float32)
             faces = np.array(mesh.faces, dtype=np.uint32)
+            
             meshdata = gl.MeshData(vertexes=vertices, faces=faces)
             
             meshitem = gl.GLMeshItem(
                 meshdata=meshdata,
                 smooth=True,
-                color=(0.95, 0.95, 0.95, 1.0),  # Bright white
+                color=(0.95, 0.95, 0.95, 1.0),  # Bright white base
                 shader='shaded',
                 glOptions='opaque',
                 drawEdges=False
             )
             
-            # SCALE 50
-            scale_factor = 50.0
-            meshitem.scale(scale_factor, scale_factor, scale_factor)
-            
-            # Rotate vertical
+            # Orientation adjustment (Common for CAD exports to GL)
             meshitem.rotate(90, 1, 0, 0)
             
-            # Position on grid
-            meshitem.translate(0, 0, -60)
+            # Position at center (since we centered vertices, (0,0,0) is good)
+            # But we might want it slightly above grid
+            meshitem.translate(0, 0, 0)
             
             return meshitem
             
         except Exception as e:
-            print(f"Error loading OBJ: {e}")
+            print(f"CRITICAL ERROR loading OBJ: {e}")
+            import traceback
+            traceback.print_exc()
             return None
 
     def update_state(self, data):

@@ -3,6 +3,7 @@ THEME = {
     "bg_app": "#0a0a0a",
     "bg_panel": "#141414",
     "bg_nav": "#0f0f0f",
+    "bg_dark": "#050505",
     "text_main": "#ffffff",
     "text_dim": "#a0a0a0",
     "accent": "#00E5FF",  # Cyan accent like Neon
